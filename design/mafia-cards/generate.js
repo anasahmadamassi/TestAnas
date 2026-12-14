@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Mafia role-card generator — Art Deco noir series.
-// Usage:  node generate.js            -> writes out/svg/*.svg
-//         node render.js [scale]      -> rasterises them to out/png/*.png
+// Usage:  node generate.js            -> writes out/<lang>/svg/*.svg  (lang = ar, en)
+//         node render.js [scale]      -> rasterises them to out/<lang>/png/*.png
 //
 // Every card shares one template; only ROLES below changes.
-// To add a role: add an entry with name, caption and a symbol() that
+// To add a role: add an entry with [name, caption] per language and a symbol() that
 // returns SVG drawn in the "stage" coordinate space (card is 500 x 700,
 // subject floor sits at y = 545, centre x = 250).
 
@@ -16,18 +16,25 @@ const GOLD = '#C9A24B';
 const BURGUNDY = '#7A0E1A';
 const BLACK = '#0B0A0A';
 
-const fontCSS = (() => {
-  const b64 = f => fs.readFileSync(path.join(__dirname, 'fonts', f)).toString('base64');
-  return `@font-face{font-family:'CardTitle';font-weight:700;src:url(data:font/woff2;base64,${b64('cinzel-bold.woff2')}) format('woff2');}
-@font-face{font-family:'CardCaption';font-style:italic;src:url(data:font/woff2;base64,${b64('playfair-italic.woff2')}) format('woff2');}`;
-})();
+// Per-language typography. Arabic: Reem Kufi (geometric Kufi, suits Art Deco)
+// for titles, Amiri Italic for captions; no letter-spacing (it breaks joining).
+const LANGS = {
+  en: { title: 'cinzel-bold.woff2', caption: 'playfair-italic.woff2', dir: 'ltr',
+        tSize: 38, tSpacing: 5, tWidth: 0.78, tBase: 0.35, cSize: 16, cWidth: 0.47, cBase: 0.34 },
+  ar: { title: 'reemkufi-bold.woff2', caption: 'amiri-italic.woff2', dir: 'rtl',
+        tSize: 50, tSpacing: 0, tWidth: 0.56, tBase: 0.28, cSize: 21, cWidth: 0.40, cBase: 0.28 },
+};
+let L = LANGS.en;
+const b64 = f => fs.readFileSync(path.join(__dirname, 'fonts', f)).toString('base64');
+const fontCSS = () => `@font-face{font-family:'CardTitle';font-weight:700;src:url(data:font/woff2;base64,${b64(L.title)}) format('woff2');}
+@font-face{font-family:'CardCaption';font-style:italic;src:url(data:font/woff2;base64,${b64(L.caption)}) format('woff2');}`;
 
 /* ------------------------------------------------------------------ */
 /* Shared definitions: foil, smoke, spotlight, rim light               */
 /* ------------------------------------------------------------------ */
 function defs(seed) {
   return `
-<style>${fontCSS}</style>
+<style>${fontCSS()}</style>
 <linearGradient id="foil" x1="0" y1="0" x2="1" y2="1">
   <stop offset="0" stop-color="#7d5e22"/><stop offset=".18" stop-color="${GOLD}"/>
   <stop offset=".32" stop-color="#f2dc98"/><stop offset=".46" stop-color="${GOLD}"/>
@@ -168,8 +175,8 @@ function titlePlaque(name) {
     return `M${cx - w + s},${t} L${cx + w - s},${t} L${cx + w},${t + s} L${cx + w},${b - s} L${cx + w - s},${b} L${cx - w + s},${b} L${cx - w},${b - s} L${cx - w},${t + s} Z`;
   };
   const len = name.length;
-  let fs_ = 38;
-  const est = n => n * fs_ * 0.78 + (n - 1) * 5;
+  let fs_ = L.tSize;
+  const est = n => n * fs_ * L.tWidth + (n - 1) * L.tSpacing;
   while (est(len) > 2 * hw - 40 && fs_ > 22) fs_ -= 1;
   const fit = est(len) > 2 * hw - 40 ? ` textLength="${2 * hw - 40}" lengthAdjust="spacingAndGlyphs"` : '';
   const midY = (y0 + y1) / 2;
@@ -188,10 +195,10 @@ function titlePlaque(name) {
 <path d="M${cx},${y0 - 9} l5,5 -5,5 -5,-5 Z" fill="url(#foil)"/>
 <path d="M${cx - 34},${y1} l34,12 34,-12" fill="none" stroke="url(#foil)" stroke-width="1.2"/>
 <path d="M${cx},${y1 + 4} l5,5 -5,5 -5,-5 Z" fill="url(#foil)"/>
-<text x="${cx}" y="${midY + fs_ * 0.35}" text-anchor="middle" font-family="CardTitle" font-weight="700"
-  font-size="${fs_}" letter-spacing="5" fill="#2a0408" opacity=".9" transform="translate(0,1.6)"${fit}>${name}</text>
-<text x="${cx}" y="${midY + fs_ * 0.35}" text-anchor="middle" font-family="CardTitle" font-weight="700"
-  font-size="${fs_}" letter-spacing="5" fill="url(#foil)"${fit}>${name}</text>`;
+<text x="${cx}" y="${midY + fs_ * L.tBase}" text-anchor="middle" font-family="CardTitle" font-weight="700"
+  font-size="${fs_}" letter-spacing="${L.tSpacing}" direction="${L.dir}" fill="#2a0408" opacity=".9" transform="translate(0,1.6)"${fit}>${name}</text>
+<text x="${cx}" y="${midY + fs_ * L.tBase}" text-anchor="middle" font-family="CardTitle" font-weight="700"
+  font-size="${fs_}" letter-spacing="${L.tSpacing}" direction="${L.dir}" fill="url(#foil)"${fit}>${name}</text>`;
 }
 
 function stage(symbol, seed) {
@@ -228,8 +235,8 @@ function stage(symbol, seed) {
 
 function captionBanner(text) {
   const cx = W / 2, y = 594, h = 36, hw = 150, notch = 12;
-  let fs_ = 16;
-  const est = n => n * fs_ * 0.47;
+  let fs_ = L.cSize;
+  const est = n => n * fs_ * L.cWidth;
   while (est(text.length) > 2 * hw - 36 && fs_ > 11) fs_ -= 0.5;
   const fit = est(text.length) > 2 * hw - 36 ? ` textLength="${2 * hw - 36}" lengthAdjust="spacingAndGlyphs"` : '';
   const band = (i, l, r) => `M${l + i},${y + i} L${r - i},${y + i} L${r - i + notch},${y + h / 2} L${r - i},${y + h - i} L${l + i},${y + h - i} L${l + i - notch},${y + h / 2} Z`;
@@ -239,7 +246,7 @@ function captionBanner(text) {
 ${tail(-1)}${tail(1)}
 <path d="${band(0, cx - hw, cx + hw)}" fill="url(#foil)" stroke="#5a4316" stroke-width=".8"/>
 <path d="${band(4, cx - hw, cx + hw)}" fill="none" stroke="#3a2a0e" stroke-width=".6" opacity=".7"/>
-<text x="${cx}" y="${y + h / 2 + fs_ * 0.34}" text-anchor="middle" font-family="CardCaption" font-style="italic"
+<text x="${cx}" y="${y + h / 2 + fs_ * L.cBase}" text-anchor="middle" direction="${L.dir}" font-family="CardCaption" font-style="italic"
   font-size="${fs_}" fill="#1c0407"${fit}>${text}</text>
 <!-- base ornament -->
 <g fill="url(#foil)">
@@ -391,16 +398,21 @@ function templateSymbol() {
 
 /* ------------------------------------------------------------------ */
 const ROLES = [
-  { id: 'mafia',     name: 'MAFIA',     caption: 'By night, the family decides.',     symbol: mafiaSymbol },
-  { id: 'detective', name: 'DETECTIVE', caption: 'Each night, uncover one truth.',    symbol: detectiveSymbol },
-  { id: 'doctor',    name: 'DOCTOR',    caption: 'Each night, save one soul.',        symbol: doctorSymbol },
-  { id: 'civilian',  name: 'CIVILIAN',  caption: 'Find the guilty. Survive the night.', symbol: civilianSymbol },
-  { id: 'template',  name: '[ROLE NAME]', caption: '[ROLE TEXT]',                     symbol: templateSymbol },
+  { id: 'mafia',     symbol: mafiaSymbol,
+    en: ['MAFIA', 'By night, the family decides.'],          ar: ['المافيا', 'في الليل… تقرّر العائلة'] },
+  { id: 'detective', symbol: detectiveSymbol,
+    en: ['DETECTIVE', 'Each night, uncover one truth.'],     ar: ['المحقّق', 'كلّ ليلة، اكشف حقيقةً واحدة'] },
+  { id: 'doctor',    symbol: doctorSymbol,
+    en: ['DOCTOR', 'Each night, save one soul.'],            ar: ['الطبيب', 'كلّ ليلة، أنقذ روحًا واحدة'] },
+  { id: 'civilian',  symbol: civilianSymbol,
+    en: ['CIVILIAN', 'Find the guilty. Survive the night.'], ar: ['المواطن', 'اكشف المذنبين… وانجُ من الليل'] },
+  { id: 'template',  symbol: templateSymbol,
+    en: ['[ROLE NAME]', '[ROLE TEXT]'],                       ar: ['[اسم الدور]', '[نص الدور]'] },
 ];
 
 function card(role, i) {
   const seed = 11 + i * 13;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" lang="${L === LANGS.ar ? 'ar' : 'en'}">
 <defs>${defs(seed)}</defs>
 <rect width="${W}" height="${H}" rx="18" fill="url(#cardBg)"/>
 <rect width="${W}" height="${H}" rx="18" filter="url(#smokeCard)" opacity=".55"/>
@@ -412,10 +424,14 @@ ${captionBanner(role.caption)}
 </svg>`;
 }
 
-const outDir = path.join(__dirname, 'out', 'svg');
-fs.mkdirSync(outDir, { recursive: true });
-ROLES.forEach((r, i) => {
-  fs.writeFileSync(path.join(outDir, `${r.id}.svg`), card(r, i));
-  console.log('wrote', `out/svg/${r.id}.svg`);
-});
-module.exports = { ROLES };
+for (const lang of Object.keys(LANGS)) {
+  L = LANGS[lang];
+  const outDir = path.join(__dirname, 'out', lang, 'svg');
+  fs.mkdirSync(outDir, { recursive: true });
+  ROLES.forEach((r, i) => {
+    const [name, caption] = r[lang];
+    fs.writeFileSync(path.join(outDir, `${r.id}.svg`), card({ ...r, name, caption }, i));
+    console.log('wrote', `out/${lang}/svg/${r.id}.svg`);
+  });
+}
+module.exports = { ROLES, LANGS };
